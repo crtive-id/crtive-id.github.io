@@ -3,10 +3,10 @@
 </style></head><body><main><header><span class="tag">GITHUB PAGES • DATA FIKTIF</span><h1>Market Survey Lab</h1><p>Uji isi survei online, tanpa Tailscale. Jangan masukkan data atau foto asli. Lab ini tidak terhubung ke database MiniJ4125.</p></header>
 <section class="card" aria-labelledby="list-title"><h2 id="list-title">Catatan uji</h2><p id="mode">Memeriksa akses…</p><ul id="records"></ul></section>
 <section class="card"><h2>Hubungkan database uji</h2><p>Kalau belum masuk ChatGPT di browser ini, buka lab privat dulu dan selesaikan login. Setelah lab tampil, gunakan tombol Kembali browser. Baru tekan tombol hubungkan di bawah.</p><div class="row"><a class="alt" href="https://market-survey-lab-crtive.leondrry.chatgpt.site/">Buka lab privat / masuk</a><button id="open-bridge">Hubungkan lab ke GitHub</button></div><p><small>Jika sambungan antar-tab gagal, kamu tetap bisa uji isi survei dengan membuka lab privat langsung. Database uji yang dipakai sama.</small></p></section><section class="card" id="access-card" hidden><h2 id="access-title">Masuk untuk mengedit</h2><p id="access-help"></p><form id="auth"><label>Kode uji<input id="code" name="code" type="password" required minlength="16" maxlength="128" autocomplete="current-password"></label><button id="auth-submit">Masuk</button></form></section>
-<section class="card" id="editor" hidden><h2>Tambah survei fiktif</h2><form id="survey"><label>Nama lokasi uji<input name="name" required maxlength="80" placeholder="Contoh: Wilayah dummy B"></label><label>Catatan uji<textarea name="note" rows="3" maxlength="1000"></textarea></label><h3>Lima Standar Entry <small>(opsional)</small></h3><div class="grid" id="standards"></div><div class="row"><button>Simpan ke lab</button><button type="button" class="alt" id="reload">Muat ulang catatan</button><button type="button" class="alt" id="logout">Keluar dari mode edit</button></div></form></section>
+<section class="card" id="editor" hidden><h2 id="editor-title">Tambah survei fiktif</h2><form id="survey"><label>Nama lokasi uji<input name="name" required maxlength="80" placeholder="Contoh: Wilayah dummy B"></label><label>Catatan uji<textarea name="note" rows="3" maxlength="1000"></textarea></label><h3>Lima Standar Entry <small>(opsional)</small></h3><div class="grid" id="standards"></div><div class="row"><button id="survey-submit">Simpan ke lab</button><button type="button" class="alt" id="cancel-edit" hidden>Batal edit</button><button type="button" class="alt" id="reload">Muat ulang catatan</button><button type="button" class="alt" id="logout">Keluar dari mode edit</button></div></form></section>
 <p id="status" role="status" aria-live="polite"></p></main><script>
 const labels=['Ukuran pasar yang bisa dijangkau','Tren permintaan','Pesaing dan celah masuk','Titik impas dan pangsa pasar','Modal dan risiko keluar'];
-const by=id=>document.getElementById(id); let configured=false, editable=false;
+const by=id=>document.getElementById(id); let configured=false, editable=false, editing=null;
 for(const [i,name] of labels.entries()){const label=document.createElement('label');label.textContent=name;const input=document.createElement('textarea');input.name='standard'+i;input.rows=2;input.maxLength=500;label.append(input);by('standards').append(label);}
 function status(message,error=false){by('status').textContent=message;by('status').dataset.error=String(error);}
 const labOrigin='https://market-survey-lab-crtive.leondrry.chatgpt.site'; let challenge='';
@@ -23,7 +23,7 @@ by('open-bridge').onclick=()=>{
 window.addEventListener('message',e=>{
   if(e.origin!==labOrigin||e.source!==popup)return;
   const m=e.data;if(!m||m.lab!=='market-survey-v1'||m.challenge!==challenge)return;
-  if(m.kind==='ready'){ready=true;clearTimeout(waitTimer);refresh().then(()=>status(editable?'Lab terhubung. Mode edit aktif.':'Lab terhubung. Masukkan kode uji untuk mengedit.')).catch(x=>status(x.message,true));return;}
+  if(m.kind==='ready'){ready=true;clearTimeout(waitTimer);popup.postMessage({lab:'market-survey-v1',challenge,kind:'ack'},labOrigin);refresh().then(()=>status(editable?'Lab terhubung. Mode edit aktif.':'Lab terhubung. Masukkan kode uji untuk mengedit.')).catch(x=>status(x.message,true));return;}
   if(m.kind!=='reply')return;const p=outstanding.get(m.id);if(!p)return;
   outstanding.delete(m.id);clearTimeout(p.timer);m.ok?p.resolve(m.data):p.reject(Error(m.data?.error||'Permintaan gagal.'));
 });
@@ -40,13 +40,23 @@ function show(data){
   by('auth-submit').textContent=configured?'Masuk':'Buat kode dan masuk';
   by('code').autocomplete=configured?'current-password':'new-password';
   by('mode').textContent=editable?'Mode edit • '+data.records.length+' catatan tersimpan':'Mode lihat saja • contoh fiktif';
-  by('records').replaceChildren(...data.records.map(row=>{const li=document.createElement('li');const strong=document.createElement('strong');strong.textContent=row.name;li.append(strong);const p=document.createElement('p');p.textContent=row.note||'Tidak ada catatan tambahan.';li.append(p);if(editable)for(const [i,note] of (row.standards||[]).entries()){if(!note)continue;const d=document.createElement('p');d.textContent=labels[i]+': '+note;li.append(d);}return li;}));
+  by('records').replaceChildren(...data.records.map(row=>{const li=document.createElement('li');const strong=document.createElement('strong');strong.textContent=row.name;li.append(strong);const p=document.createElement('p');p.textContent=row.note||'Tidak ada catatan tambahan.';li.append(p);if(editable)for(const [i,note] of (row.standards||[]).entries()){if(!note)continue;const d=document.createElement('p');d.textContent=labels[i]+': '+note;li.append(d);}if(editable&&row.id&&row.revision){const b=document.createElement('button');b.type='button';b.className='alt';b.textContent='Edit';b.setAttribute('aria-label','Edit '+row.name);b.onclick=()=>beginEdit(row);li.append(b);}return li;}));
 }
+function clearEdit(){editing=null;by('survey').reset();by('editor-title').textContent='Tambah survei fiktif';by('survey-submit').textContent='Simpan ke lab';by('cancel-edit').hidden=true;}
+function beginEdit(row){
+ editing={id:row.id,revision:row.revision};
+ const fields=by('survey').elements;
+ fields.namedItem('name').value=row.name;fields.namedItem('note').value=row.note||'';
+ labels.forEach((_,i)=>{fields.namedItem('standard'+i).value=row.standards?.[i]||'';});
+ by('editor-title').textContent='Edit catatan fiktif';by('survey-submit').textContent='Simpan perubahan';by('cancel-edit').hidden=false;
+ by('editor').scrollIntoView({block:'start'});fields.namedItem('name').focus({preventScroll:true});status('');
+}
+by('cancel-edit').onclick=()=>{clearEdit();status('Edit dibatalkan.');};
 async function refresh(){show(await api('state'));}
 async function action(btn,fn){btn.disabled=true;try{await fn();}catch(e){status(e.message,true);}finally{btn.disabled=false;}}
 by('auth').onsubmit=e=>{e.preventDefault();const code=by('code').value;action(e.submitter,async()=>{await api(configured?'login':'setup',{code});by('code').value='';await refresh();status('Mode edit aktif.');});};
-by('survey').onsubmit=e=>{e.preventDefault();const f=new FormData(e.target);action(e.submitter,async()=>{await api('records',{name:f.get('name'),note:f.get('note'),standards:labels.map((_,i)=>f.get('standard'+i))});e.target.reset();await refresh();status('Tersimpan online di database lab.');});};
+by('survey').onsubmit=e=>{e.preventDefault();const f=new FormData(e.target);const current=editing;action(e.submitter,async()=>{await api(current?'record-update':'records',{name:f.get('name'),note:f.get('note'),standards:labels.map((_,i)=>f.get('standard'+i)),...(current||{})});clearEdit();await refresh();status(current?'Perubahan tersimpan.':'Tersimpan online di database lab.');});};
 by('reload').onclick=e=>action(e.currentTarget,async()=>{await refresh();status('Catatan terbaru sudah dimuat.');});
-by('logout').onclick=e=>action(e.currentTarget,async()=>{await api('logout',{});await refresh();status('Kembali ke mode lihat saja.');});
+by('logout').onclick=e=>action(e.currentTarget,async()=>{await api('logout',{});clearEdit();await refresh();status('Kembali ke mode lihat saja.');});
 by('mode').textContent='Mode lihat saja • contoh fiktif';by('records').textContent='Contoh: Wilayah Fiktif A';
 </script></body></html>
