@@ -1,0 +1,50 @@
+<!doctype html><html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Market Survey Lab • GitHub Pages</title><style>
+:root{font-family:system-ui,sans-serif;color:#162e28;background:#edf4ef;color-scheme:light}*{box-sizing:border-box}body{margin:0}main{max-width:760px;margin:auto;padding:clamp(22px,5vw,52px) 18px}header{padding:28px 0 18px}h1{font-size:clamp(2.1rem,7vw,4rem);line-height:1;margin:.5rem 0 .75rem;letter-spacing:-.065em}h2{margin:0 0 10px}p{line-height:1.5;margin:.5rem 0 1rem}.tag{display:inline-block;background:#d1e8db;color:#154738;padding:.35rem .65rem;border-radius:5px;font-weight:750;font-size:.84rem}.card{padding:clamp(17px,4vw,28px);background:#fff;margin:14px 0;border:1px solid #ccdcd2;border-radius:14px}label{display:grid;gap:6px;margin:12px 0;font-weight:650}input,textarea,button{font:inherit}input,textarea{width:100%;padding:11px 12px;border:1px solid #839a8d;border-radius:7px}button{padding:10px 15px;background:#17624b;color:white;border:0;border-radius:7px;font-weight:700;cursor:pointer}button:disabled{opacity:.55;cursor:wait}button.alt{background:#e7f2ea;color:#174d3d}button:focus-visible,input:focus-visible,textarea:focus-visible{outline:3px solid #79bba5;outline-offset:2px}ul{list-style:none;padding:0;margin:0}li{padding:12px 0;border-bottom:1px solid #dce6df}li:last-child{border-bottom:0}li p{white-space:pre-wrap;overflow-wrap:anywhere;margin:.35rem 0}small{color:#465e53}.row{display:flex;gap:9px;flex-wrap:wrap}.grid{display:grid;gap:0 12px;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr))}#status{min-height:1.5rem;color:#26594a}#status[data-error=true]{color:#9c2f20}
+</style></head><body><main><header><span class="tag">GITHUB PAGES • DATA FIKTIF</span><h1>Market Survey Lab</h1><p>Uji isi survei online, tanpa Tailscale. Jangan masukkan data atau foto asli. Lab ini tidak terhubung ke database MiniJ4125.</p></header>
+<section class="card" aria-labelledby="list-title"><h2 id="list-title">Catatan uji</h2><p id="mode">Memeriksa akses…</p><ul id="records"></ul></section>
+<section class="card"><h2>Hubungkan database uji</h2><p>Buka sambungan privat dan konfirmasi akses di tab lab. Setelah itu kembali ke halaman GitHub ini. Biarkan tab lab tetap terbuka.</p><button id="open-bridge">Hubungkan lab privat</button></section><section class="card" id="access-card" hidden><h2 id="access-title">Masuk untuk mengedit</h2><p id="access-help"></p><form id="auth"><label>Kode uji<input id="code" name="code" type="password" required minlength="16" maxlength="128" autocomplete="current-password"></label><button id="auth-submit">Masuk</button></form></section>
+<section class="card" id="editor" hidden><h2>Tambah survei fiktif</h2><form id="survey"><label>Nama lokasi uji<input name="name" required maxlength="80" placeholder="Contoh: Wilayah dummy B"></label><label>Catatan uji<textarea name="note" rows="3" maxlength="1000"></textarea></label><h3>Lima Standar Entry <small>(opsional)</small></h3><div class="grid" id="standards"></div><div class="row"><button>Simpan ke lab</button><button type="button" class="alt" id="reload">Muat ulang catatan</button><button type="button" class="alt" id="logout">Keluar dari mode edit</button></div></form></section>
+<p id="status" role="status" aria-live="polite"></p></main><script>
+const labels=['Ukuran pasar yang bisa dijangkau','Tren permintaan','Pesaing dan celah masuk','Titik impas dan pangsa pasar','Modal dan risiko keluar'];
+const by=id=>document.getElementById(id); let configured=false, editable=false;
+for(const [i,name] of labels.entries()){const label=document.createElement('label');label.textContent=name;const input=document.createElement('textarea');input.name='standard'+i;input.rows=2;input.maxLength=500;label.append(input);by('standards').append(label);}
+function status(message,error=false){by('status').textContent=message;by('status').dataset.error=String(error);}
+const labOrigin='https://market-survey-lab-crtive.leondrry.chatgpt.site'; const challenge=crypto.randomUUID();
+let popup=null,ready=false,serial=0,waitTimer;const outstanding=new Map();
+by('open-bridge').onclick=()=>{
+  if(popup&&!popup.closed){popup.focus();return;}
+  ready=false;popup=window.open(labOrigin+'/github-bridge#'+challenge,'marketLabBridge'+challenge);
+  if(!popup){status('Popup diblokir. Izinkan popup atau buka link ini dari Chrome biasa.',true);return;}
+  status('Di tab lab, tekan Hubungkan lab ke GitHub, lalu kembali ke sini.');
+  clearTimeout(waitTimer);waitTimer=setTimeout(()=>{if(!ready)status('Belum terhubung. Kalau diminta login ChatGPT, selesaikan di tab lab, lalu tutup tab itu dan tekan Hubungkan lagi.',true);},15000);
+};
+window.addEventListener('message',e=>{
+  if(e.origin!==labOrigin||e.source!==popup)return;
+  const m=e.data;if(!m||m.lab!=='market-survey-v1'||m.challenge!==challenge)return;
+  if(m.kind==='ready'){ready=true;clearTimeout(waitTimer);refresh().then(()=>status('Lab terhubung. Masukkan kode uji untuk mengedit.')).catch(x=>status(x.message,true));return;}
+  if(m.kind!=='reply')return;const p=outstanding.get(m.id);if(!p)return;
+  outstanding.delete(m.id);clearTimeout(p.timer);m.ok?p.resolve(m.data):p.reject(Error(m.data?.error||'Permintaan gagal.'));
+});
+function api(path,body){
+  if(!ready||!popup||popup.closed)return Promise.reject(Error('Hubungkan tab lab terlebih dahulu.'));
+  return new Promise((resolve,reject)=>{const id=++serial;const timer=setTimeout(()=>{outstanding.delete(id);reject(Error('Tab lab tidak merespons. Buka tab lab, lalu coba lagi.'));},12000);
+    outstanding.set(id,{resolve,reject,timer});popup.postMessage({lab:'market-survey-v1',challenge,kind:'request',id,path,body},labOrigin);
+  });
+}
+function show(data){
+  configured=data.configured;editable=data.editable;by('access-card').hidden=editable;by('editor').hidden=!editable;
+  by('access-title').textContent=configured?'Masuk untuk mengedit':'Buat kode uji privat';
+  by('access-help').textContent=configured?'Kode ini bisa dipakai kembali di browser lain.':'Buat kode minimal 16 karakter yang belum dipakai di tempat lain. Ini kode buatanmu untuk lab, bukan kode dari Telegram.';
+  by('auth-submit').textContent=configured?'Masuk':'Buat kode dan masuk';
+  by('code').autocomplete=configured?'current-password':'new-password';
+  by('mode').textContent=editable?'Mode edit • '+data.records.length+' catatan tersimpan':'Mode lihat saja • contoh fiktif';
+  by('records').replaceChildren(...data.records.map(row=>{const li=document.createElement('li');const strong=document.createElement('strong');strong.textContent=row.name;li.append(strong);const p=document.createElement('p');p.textContent=row.note||'Tidak ada catatan tambahan.';li.append(p);if(editable)for(const [i,note] of (row.standards||[]).entries()){if(!note)continue;const d=document.createElement('p');d.textContent=labels[i]+': '+note;li.append(d);}return li;}));
+}
+async function refresh(){show(await api('state'));}
+async function action(btn,fn){btn.disabled=true;try{await fn();}catch(e){status(e.message,true);}finally{btn.disabled=false;}}
+by('auth').onsubmit=e=>{e.preventDefault();const code=by('code').value;action(e.submitter,async()=>{await api(configured?'login':'setup',{code});by('code').value='';await refresh();status('Mode edit aktif.');});};
+by('survey').onsubmit=e=>{e.preventDefault();const f=new FormData(e.target);action(e.submitter,async()=>{await api('records',{name:f.get('name'),note:f.get('note'),standards:labels.map((_,i)=>f.get('standard'+i))});e.target.reset();await refresh();status('Tersimpan online di database lab.');});};
+by('reload').onclick=e=>action(e.currentTarget,async()=>{await refresh();status('Catatan terbaru sudah dimuat.');});
+by('logout').onclick=e=>action(e.currentTarget,async()=>{await api('logout',{});await refresh();status('Kembali ke mode lihat saja.');});
+by('mode').textContent='Mode lihat saja • contoh fiktif';by('records').textContent='Contoh: Wilayah Fiktif A';
+</script></body></html>
