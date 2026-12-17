@@ -183,9 +183,55 @@ async function review(method='GET'){
  finally{busy=false;draw();}
 }
 function announce(text){el('notice').textContent=text}
+function createRenderer(){
+ try{return new T.WebGLRenderer({alpha:true,antialias:true})}catch{}
+ // Preview and placement keep working on browsers that disable WebGL.
+ const domElement=document.createElement('canvas'),ctx=domElement.getContext('2d',{alpha:true});
+ if(!ctx)throw Error('Canvas not available');
+ let ratio=1;
+ const world=new T.Vector3(),proj=new T.Vector3(),light=new T.Vector3(.25,.55,.75).normalize();
+ const cross=new T.Vector3(),edge=new T.Vector3(),normalMat=new T.Matrix3();
+ function render(scene,cam){
+  const w=domElement.width,h=domElement.height;if(!w||!h)return;
+  scene.updateMatrixWorld(true);cam.updateMatrixWorld(true);ctx.clearRect(0,0,w,h);
+  const triangles=[];
+  scene.traverseVisible(mesh=>{
+   if(!mesh.isMesh)return;
+   const pos=mesh.geometry.attributes.position,idx=mesh.geometry.index;
+   if(!pos||!idx)return;
+   normalMat.getNormalMatrix(mesh.matrixWorld);
+   const p=[],coords=[];
+   for(let i=0;i<pos.count;i++){
+    world.fromBufferAttribute(pos,i);coords.push([world.x,world.y,world.z]);
+    proj.copy(world).applyMatrix4(mesh.matrixWorld).project(cam);
+    p.push([(proj.x+1)*.5*w,(1-proj.y)*.5*h,proj.z]);
+   }
+   const mat=mesh.material.color;
+   const base=mat.clone().convertLinearToSRGB();
+   for(let i=0;i<idx.count;i+=3){
+    const ia=idx.getX(i),ib=idx.getX(i+1),ic=idx.getX(i+2),a=p[ia],b=p[ib],c=p[ic];
+    if(Math.min(a[2],b[2],c[2])>1||Math.max(a[2],b[2],c[2])< -1)continue;
+    const q=coords[ia],r=coords[ib],s=coords[ic];
+    cross.set(r[0]-q[0],r[1]-q[1],r[2]-q[2]);edge.set(s[0]-q[0],s[1]-q[1],s[2]-q[2]);cross.cross(edge).applyNormalMatrix(normalMat);
+    const k=.40+.64*Math.max(0,cross.dot(light));
+    const ch=n=>Math.min(255,Math.round(n*k*255));
+    triangles.push([(a[2]+b[2]+c[2])/3,a,b,c,'rgb('+ch(base.r)+','+ch(base.g)+','+ch(base.b)+')']);
+   }
+  });
+  triangles.sort((a,b)=>b[0]-a[0]);
+  ctx.lineWidth=.55*ratio;
+  for(const [,a,b,c,color] of triangles){
+   ctx.beginPath();ctx.moveTo(a[0],a[1]);ctx.lineTo(b[0],b[1]);ctx.lineTo(c[0],c[1]);ctx.closePath();
+   ctx.fillStyle=ctx.strokeStyle=color;ctx.fill();ctx.stroke();
+  }
+ }
+ return {domElement,render,setPixelRatio(n){ratio=Math.min(1.35,n)},setSize(w,h){
+  domElement.width=Math.max(1,Math.round(w*ratio));domElement.height=Math.max(1,Math.round(h*ratio));
+ }};
+}
 if(!parts.some(x=>x.file))announce('Belum ada komponen terverifikasi. Acuan chibi diperlukan sebelum model dimasukkan.');
 try{
- const scene=new T.Scene(),cam=new T.PerspectiveCamera(35,1,.05,50),view=new T.WebGLRenderer({alpha:true,antialias:true}),group=new T.Group();
+ const scene=new T.Scene(),cam=new T.PerspectiveCamera(35,1,.05,50),view=createRenderer(),group=new T.Group();
  const box=el('scene');box.prepend(view.domElement);scene.add(group,new T.HemisphereLight(0xf2f6ff,0x393844,2.4));
  for(const [pos,col,power] of [[[2,3,4],0xffffff,3],[[-2,2,-3],0xff8692,2]]){const l=new T.DirectionalLight(col,power);l.position.set(...pos);scene.add(l)}
  let angle=.48,height=.26,drag=null;
