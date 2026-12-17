@@ -448,7 +448,14 @@ if(starter.startsWith('#rakitan=')){
   if(data.version!==1||!Number.isSafeInteger(data.baseRevision)||data.baseRevision<1)throw Error('Versi tautan rakitan tidak dikenali.');
   const next=validatedParts(data.parts);
   if(revision&&baseRevision===data.baseRevision&&Object.values(current).some(q=>q.placed)){
-   announce('Draf yang sudah kamu simpan dibuka. Rakitan awal tidak menimpa perubahanmu.');
+   const extra={};
+   for(const id of ['B1','C1','C2','D1','D2']){
+    if(!Object.hasOwn(current,id)&&next[id]?.placed&&(id==='B1'||current.B1?.placed||extra.B1?.placed))extra[id]=next[id];
+   }
+   if(Object.keys(extra).length){
+    current=validatedParts({...current,...extra});hiddenParts.clear();selected=null;await display();keep();draw();
+    announce('Komponen yang belum ada sudah ditambahkan. Perubahan sebelumnya tetap utuh.');
+   }else announce('Draf yang sudah kamu simpan dibuka. Rakitan awal tidak menimpa perubahanmu.');
   }else if(!Object.values(current).some(q=>q.placed)||confirm('Buka rakitan dari tautan ini? Draf lama tetap tersimpan sampai kamu menekan Simpan draf.')){
    current=next;baseRevision=data.baseRevision;hiddenParts.clear();selected=null;await display();keep();draw();
    announce('Rakitan lengkap dari versi '+baseRevision+' siap diedit. Tekan Simpan draf saat sudah pas.');
