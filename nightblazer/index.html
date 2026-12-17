@@ -438,4 +438,22 @@ el('importFile').onchange=async e=>{
  finally{busy=false;draw();}
 };
 draw();await review();
+const starter=location.hash;
+if(starter.startsWith('#rakitan=')){
+ try{
+  const encoded=starter.slice(9);
+  if(!/^[A-Za-z0-9_-]{1,6000}$/.test(encoded))throw Error('Tautan rakitan tidak valid.');
+  const raw=atob(encoded.replace(/-/g,'+').replace(/_/g,'/'));
+  const data=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(Uint8Array.from(raw,c=>c.charCodeAt(0))));
+  if(data.version!==1||!Number.isSafeInteger(data.baseRevision)||data.baseRevision<1)throw Error('Versi tautan rakitan tidak dikenali.');
+  const next=validatedParts(data.parts);
+  if(revision&&baseRevision===data.baseRevision&&Object.values(current).some(q=>q.placed)){
+   announce('Draf yang sudah kamu simpan dibuka. Rakitan awal tidak menimpa perubahanmu.');
+  }else if(!Object.values(current).some(q=>q.placed)||confirm('Buka rakitan dari tautan ini? Draf lama tetap tersimpan sampai kamu menekan Simpan draf.')){
+   current=next;baseRevision=data.baseRevision;hiddenParts.clear();selected=null;await display();keep();draw();
+   announce('Rakitan lengkap dari versi '+baseRevision+' siap diedit. Tekan Simpan draf saat sudah pas.');
+  }
+ }catch{announce('Tautan rakitan tidak bisa dibuka. Kamu tetap bisa memakai Impor rakitan JSON.');}
+ finally{try{history.replaceState(null,'',location.pathname+location.search)}catch{}}
+}
 </script></html>
